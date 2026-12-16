@@ -4,6 +4,12 @@
 
 纯静态网页（`index.html` + `assets/` 头像目录，共约 30 MB），对玩家没有构建步骤、没有依赖、没有运行时网络请求。下载整个目录后双击 `index.html` 就能玩。
 
+## 在线访问
+
+- GitHub Pages：https://threepeng7196.github.io/chika-idol-archive/
+- GitHub Pages 镜像：https://psr960701.github.io/chika-idol-archive/
+- Cloudflare Pages：https://chika-idol-archive.pages.dev/
+
 前端底座按 [四万分之一](https://ani.linxy.dev/) 的模块化实现重构（其 `game.js` 只通过 `ANIME.*` 接口读数据，因此可以只换卡池），
 拆包/发光/卡面等实现参照 [100bcards](https://eric-thy.github.io/100bcards/original/) 与其开源移植版；数据库仍是本地这份小偶像库。
 
