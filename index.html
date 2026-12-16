@@ -4456,9 +4456,13 @@ function load(){
     const works=rm&&Array.isArray(rm.works)?rm.works.filter(w=>Number.isInteger(w)&&ANIME.isWorkCandidate(w)).slice(0,SHOP_WORKS):[];
     // The shelf keeps whichever shape it was saved in; marketState turns the old six-offer shelf or the three slots
     // into a plain list of the packs still standing (what was claimed stays claimed).
+    const rawShelf=rm&&Array.isArray(rm.shelf)?rm.shelf:[],rawTaken=rm&&Array.isArray(rm.shelfTaken)?rm.shelfTaken:[];
+    const shelfKeys=[],shelfTaken=[];
+    rawShelf.forEach((k,i)=>{if(shelfKeys.length<200&&validPackKey(k)){shelfKeys.push(k);shelfTaken.push(rawTaken[i]===true);}});
     const market=rm&&typeof rm==='object'?{
       ver:rm.ver===3?3:rm.ver===2?2:1,
-      shelf:Array.isArray(rm.shelf)?rm.shelf.filter(validPackKey).slice(0,200):null,
+      shelf:rm&&Array.isArray(rm.shelf)?shelfKeys:null,
+      shelfTaken:rm&&Array.isArray(rm.shelf)?shelfTaken:null,
       shelfAt:Number.isFinite(rm.shelfAt)&&rm.shelfAt>0?rm.shelfAt:0,
       slots:Array.isArray(rm.slots)?rm.slots.slice(0,8).map(s=>({key:validPackKey(s?.key)?s.key:null,at:Number.isFinite(s?.at)?s.at:0})):null,
       offers:Array.isArray(rm.offers)?rm.offers.filter(validPackKey).slice(0,8):null,
@@ -6902,7 +6906,7 @@ function rollShopWorks(){
 }
 function marketState(now=Date.now()){
   // a brand-new player starts with one batch on the shelf and one round of basic packs in the bank
-  const m=save.market??={ver:3,shelf:[],works:[],goldClaimLevel:0,
+  const m=save.market??={ver:3,shelf:[],shelfTaken:[],works:[],goldClaimLevel:0,
     baseEff:BASE_CD,shelfEff:SHELF_CD,worksEff:0,baseSeen:now,shelfSeen:now,worksSeen:now};
   // Older shelves (six offers replaced together, then three slots) become a plain list of the packs still standing.
   if(m.ver!==3){
@@ -6912,11 +6916,12 @@ function marketState(now=Date.now()){
       const claimed=Array.isArray(m.claimed)?m.claimed:[];
       m.offers.forEach((key,i)=>{if(validPackKey(key)&&!claimed.includes(i))kept.push(key);});
     }
-    m.shelf=kept;m.shelfEff=SHELF_CD;m.ver=3; // one batch due straight away, so the shelf is not bare
+    m.shelf=kept;m.shelfTaken=kept.map(()=>false);m.shelfEff=SHELF_CD;m.ver=3; // one batch due straight away, so the shelf is not bare
     delete m.slots;delete m.offers;delete m.claimed;delete m.slot;delete m.shelfAt;
   }
   if(!Array.isArray(m.shelf))m.shelf=[];
-  if(m.shelf.length>SHELF_MAX)m.shelf.length=SHELF_MAX;
+  if(!Array.isArray(m.shelfTaken)||m.shelfTaken.length!==m.shelf.length)m.shelfTaken=m.shelf.map((_,i)=>m.shelfTaken?.[i]===true);
+  if(m.shelf.length>SHELF_MAX){m.shelf.length=SHELF_MAX;m.shelfTaken.length=SHELF_MAX;}
   // A save from before the effective clock still counts wall-clock stamps: turn the time it has been waiting into
   // effective time at the away rate, which is what that wait would have earned.
   if(!Number.isFinite(m.baseEff)){
@@ -6934,16 +6939,23 @@ function marketState(now=Date.now()){
   // call — this runs once a second, so a per-call gap would never reach it.
   creditMarket(m,now);
   let changed=now-(Number.isFinite(m.savedAt)?m.savedAt:0)>=15000;
-  // however many batches came due while nobody was looking, up to what the shelf can hold
-  const room=SHELF_MAX-m.shelf.length;
+  // however many batches came due while nobody was looking, up to what the shelf can hold.
+  // 已领取的卡包像 ani 一样留在原位（taken），直到这一批刷新时一起消失；占位只按未领取的算。
+  const activeCount=m.shelf.reduce((n,_,i)=>n+(m.shelfTaken[i]?0:1),0);
+  const room=SHELF_MAX-activeCount;
   const due=Math.max(0,Math.min(Math.floor(m.shelfEff/SHELF_CD),Math.floor(room/SHELF_BATCH)));
   if(due>0){
-    for(let i=0;i<due*SHELF_BATCH;i++)m.shelf.push(rollShelfPack());
+    if(activeCount<m.shelf.length){
+      const kept=[],keptTaken=[];
+      for(let i=0;i<m.shelf.length;i++)if(!m.shelfTaken[i]){kept.push(m.shelf[i]);keptTaken.push(false);}
+      m.shelf=kept;m.shelfTaken=keptTaken;
+    }
+    for(let i=0;i<due*SHELF_BATCH;i++){m.shelf.push(rollShelfPack());m.shelfTaken.push(false);}
     m.shelfEff-=due*SHELF_CD;
     changed=true;
   }
   // a full shelf holds the clock rather than banking batches to dump the moment a slot frees
-  if(SHELF_MAX-m.shelf.length<SHELF_BATCH)m.shelfEff=Math.min(m.shelfEff,SHELF_CD);
+  if(SHELF_MAX-activeCount<SHELF_BATCH)m.shelfEff=Math.min(m.shelfEff,SHELF_CD);
   if(m.works?.length!==SHOP_WORKS){m.works=rollShopWorks();changed=true;}
   // the shop's three 团体十连 turn over on their own effective-time clock: every SHOP_CD of it they are picked again.
   // Only the last turn counts (the clock is capped at one round), so coming back after a week gives one fresh set,
@@ -6975,7 +6987,7 @@ const baseBank=m=>baseTicks(m)*BASE_PER;
 const baseNext=m=>nextRound(m.baseEff??0,BASE_CD);
 const fmtClock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(v=>String(v).padStart(2,'0')).join(':');};
 function updateMarketDot(){
-  const m=marketState(),free=(goldTaken(m)?0:1)+(baseBank(m)?1:0)+m.shelf.length,button=byId('marketButton');
+  const m=marketState(),free=(goldTaken(m)?0:1)+(baseBank(m)?1:0)+m.shelf.reduce((n,_,i)=>n+(m.shelfTaken[i]?0:1),0),button=byId('marketButton');
   let badge=button.querySelector('.entry-badge');
   if(!badge){badge=document.createElement('i');badge.className='entry-badge';button.querySelector('.entry-icon').appendChild(badge);}
   badge.textContent=free;badge.hidden=!free;button.classList.toggle('nudge',free>0);
@@ -6993,9 +7005,10 @@ function tickMarket(){
   // would otherwise stay on screen and buy a pack that is no longer on offer)
   const offers=(m.works??[]).join('|');
   if(byId('marketGrid').dataset.keys!==keys||byId('marketShop').dataset.offers!==offers){renderMarket(m);return;}
-  byId('marketTimer').innerHTML=m.shelf.length>SHELF_MAX-SHELF_BATCH
+  const active=m.shelf.reduce((n,_,i)=>n+(m.shelfTaken[i]?0:1),0),taken=m.shelf.length-active;
+  byId('marketTimer').innerHTML=active>SHELF_MAX-SHELF_BATCH
     ? `货架摆满 ${number(SHELF_MAX)} 包了，领走才会继续补`
-    : `货架上 ${number(m.shelf.length)} 包 · 下一批 <b>${fmtClock(shelfNext(m))}</b>`;
+    : `货架上 ${number(active)} 包${taken?` · 已领 ${number(taken)} 包待刷新`:''} · 下一批 <b>${fmtClock(shelfNext(m))}</b>`;
   const bank=baseBank(m),box=byId('baseOffer');
   if(box&&Number(box.dataset.bank??-1)!==bank)renderBaseOffer();
   else if(box){
@@ -7027,8 +7040,8 @@ function renderMarket(state=marketState()){
   renderBaseOffer();
   grid.dataset.keys=state.shelf.join('|');
   grid.innerHTML=state.shelf.length?state.shelf.map((key,i)=>{
-    const kind=packKind(key);
-    return `<div class="offer shelf-${shelfOf(key)}${kind.famous?' famous-offer':''}" style="--i:${Math.min(i,12)}"><div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div><div class="offer-name">${kind.name}</div><button type="button" class="claim" data-claim="${i}">领取</button></div>`;
+    const kind=packKind(key),taken=state.shelfTaken?.[i]===true;
+    return `<div class="offer shelf-${shelfOf(key)}${kind.famous?' famous-offer':''}${taken?' taken':''}" style="--i:${Math.min(i,12)}"><div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div><div class="offer-name">${kind.name}</div><button type="button" class="claim" data-claim="${i}"${taken?' disabled':''}>${taken?'已领取':'领取'}</button></div>`;
   }).join(''):`<div class="offer restocking" style="--i:0"><div class="offer-pack restock-pack" aria-hidden="true"><span>?</span></div><div class="offer-name">空货架</div><p class="market-timer">下一批 <b>${fmtClock(shelfNext(state))}</b></p><button type="button" class="claim" disabled>等一下</button></div>`;
   grid.querySelectorAll('[data-mini]').forEach((c,i)=>mountMiniPack(c,c.dataset.mini,i*1.3,i%2?.06:-.06));
   renderShop(state);
@@ -7465,8 +7478,8 @@ byId('marketView').addEventListener('click',event=>{
     return;
   }
   const i=Number(button.dataset.claim),key=state.shelf?.[i];
-  if(!key)return;
-  state.shelf.splice(i,1); // off the shelf; the next three arrive on the batch clock
+  if(!key||state.shelfTaken?.[i])return;
+  state.shelfTaken[i]=true; // 留在货架上显示「已领取」，等下一批刷新时一起消失（和 ani 一样）
   const k=key.split(':')[0];
   // Remember claimed name packs for saves carried back to the ad-supported build.
   if((k==='past'||k==='namesake')&&!save.freeUsed.includes(k))save.freeUsed.push(k);
@@ -7474,7 +7487,7 @@ byId('marketView').addEventListener('click',event=>{
   storeSave();sfx('claim');trophyBump('market');
   const offer=animateMarketClaim(button,SHELF_TIER[shelfOf(key)]??0);
   button.disabled=true;button.textContent='已领取';
-  setTimeout(()=>{offer.classList.remove('claiming');renderMarket();},520);
+  setTimeout(()=>{offer.classList.remove('claiming');offer.classList.add('taken');},520);
   toast(`领到 <b>${packKind(key).name}</b>，回主页开包`);
   updateMarketDot();
 });
