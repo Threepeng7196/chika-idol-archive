@@ -1,0 +1,10 @@
+# 发布仓库只收成品站点：index.html + assets/（+ 说明文档）
+# 源码、数据、抓取缓存、工具、截图都留在本地，不进仓库
+/*
+!/index.html
+!/assets/
+!/README.md
+!/LICENSE
+!/.gitignore
+!/.nojekyll
+!/.gitattributes
