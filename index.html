@@ -4350,6 +4350,8 @@ const STORE='anime-archive-1'; // its own save, apart from the original's human-
 let storageIssue=false;
 // A save this page could not read is kept: copied aside (STORE-unread) and never written over by the fresh one in play.
 let saveBlocked=false;
+// import/clear writes localStorage directly, then reloads; the old in-memory save must not be written back on pagehide
+let suspendSave=false;
 // a collection key is a Bangumi character id in the anime card pool
 function validKey(key){
   return typeof key==='string'&&/^\d{1,9}$/.test(key)&&ANIME.has(key);
@@ -4524,7 +4526,7 @@ if(saveBlocked)queueMicrotask(()=>{
   document.body.appendChild(bar);
 });
 function storeSave(){
-  if(saveBlocked)return;
+  if(saveBlocked||suspendSave)return;
   try{localStorage.setItem(STORE,JSON.stringify(save));storageIssue=false;}
   catch{storageIssue=true;}
 }
@@ -8936,7 +8938,8 @@ function applyImported(text){
   const data=obj&&obj.kind==='save'&&obj.data?obj.data:obj;
   if(!data||typeof data!=='object'||Array.isArray(data)){dataSay('这不是有效的存档数据。');return false;}
   if(!Array.isArray(data.keys)&&!data.level&&!data.packs){dataSay('这份数据里没有卡片/等级信息。');return false;}
-  try{localStorage.setItem(STORE,JSON.stringify(data));}catch{dataSay('写入失败，浏览器可能禁止了本地存储。');return false;}
+  suspendSave=true; // stop pagehide/visibilitychange from writing the old in-memory save over the import
+  try{localStorage.setItem(STORE,JSON.stringify(data));}catch{suspendSave=false;dataSay('写入失败，浏览器可能禁止了本地存储。');return false;}
   dataSay('导入成功，正在重新载入…');
   setTimeout(()=>location.reload(),650);
   return true;
@@ -8957,6 +8960,7 @@ dialog.addEventListener('click',event=>{
       dataSay('清除会删掉全部卡片、等级和进度，且无法恢复。');
       return;
     }
+    suspendSave=true; // otherwise pagehide writes the old save straight back before the reload
     try{localStorage.removeItem(STORE);}catch{}
     dataSay('已清除，正在重新载入…');
     setTimeout(()=>location.reload(),500);
