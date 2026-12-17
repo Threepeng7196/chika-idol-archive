@@ -2,6 +2,7 @@
 # 源码、数据、抓取缓存、工具、截图都留在本地，不进仓库
 /*
 !/index.html
+!/version.json
 !/assets/
 !/README.md
 !/LICENSE
