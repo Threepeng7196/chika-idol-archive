@@ -6,9 +6,12 @@
 
 ## 在线访问
 
-- GitHub Pages：https://threepeng7196.github.io/chika-idol-archive/
-- GitHub Pages 镜像：https://psr960701.github.io/chika-idol-archive/
+- GitHub Pages（主站）：https://chika-idol-archive.github.io/
+- GitHub Pages（镜像）：https://chika-idol-archive.github.io/chika-idol-archive/
 - Cloudflare Pages：https://chika-idol-archive.pages.dev/
+
+前两条来自 GitHub 组织 `chika-idol-archive` 下的两个仓库：`chika-idol-archive.github.io`（组织根站）与 `chika-idol-archive`（项目站）。仓库地址分别是
+https://github.com/chika-idol-archive/chika-idol-archive.github.io 和 https://github.com/chika-idol-archive/chika-idol-archive。
 
 前端底座按 [四万分之一](https://ani.linxy.dev/)（作者 [步尘烟@bilibili](https://space.bilibili.com/1690492)）的模块化实现重构（其 `game.js` 只通过 `ANIME.*` 接口读数据，因此可以只换卡池），
 拆包/发光/卡面等实现参照 [100bcards](https://100bcards.com/)（Shenhu Xiaode）与其[开源移植版](https://github.com/eric-thy/100bcards)；数据库仍是本地这份小偶像库。
